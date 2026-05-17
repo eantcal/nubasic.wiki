@@ -104,6 +104,112 @@ Version 1.60 was the largest infrastructure release since the original:
   shortcuts, and clean uninstallation.
 - Scintilla updated to its latest version.
 
+## nuBASIC 2.0 — New Language Features (2026)
+
+Version 2.0 is a major release that both removes deprecated APIs and introduces significant
+new language capabilities.
+
+### SELECT CASE
+
+A `Select Case` / `End Select` block dispatches on any scalar expression. Each `Case` arm
+is tested in order; the first matching arm executes and control passes to `End Select`.
+`Case Else` is the optional fallback.
+
+Supported arm forms: single values (`Case 1`), comma-separated lists (`Case 1, 3, 5`),
+inclusive ranges (`Case 1 To 10`), comparison guards (`Case Is > 100`), and string values.
+Nesting is supported.
+
+### Classes with Static Methods
+
+The `Class`/`End Class` block gained `Static Function` and `Static Sub` members — class-level
+procedures that can be invoked without an instance:
+
+```basic
+Class Utils
+   Static Function Max(a As Integer, b As Integer) As Integer
+      If a > b Then Max = a Else Max = b
+   End Function
+End Class
+
+Print Utils.Max(3, 7)   ' 7
+```
+
+Instance methods continue to use `Me` to refer to the receiver.
+
+### main() Entry Point
+
+When a `Function main(...)` is present in the top-level program, execution starts there
+rather than at the first statement. Three signatures are accepted:
+
+- `Function main() As Integer`
+- `Function main(argc As Integer) As Integer`
+- `Function main(argc As Integer, argv() As String) As Integer`
+
+`argv(0)` is the script filename; remaining elements are extra arguments passed on the
+command line after the filename. The entry-point behaviour is suppressed in `Include`d files
+so libraries can define their own `main` helpers without hijacking execution.
+
+### Open-ended Array Parameters
+
+Subs and Functions can now declare a parameter with empty parentheses — `param() As Type`
+— to accept an array of any caller-determined size. Previously the dimension had to be
+specified in the signature, preventing generic array-processing procedures.
+
+### Namespaced Modules
+
+`Syntax Modern` activates a two-namespace view of the built-in library: functions are
+addressable as `module::name` (e.g. `math::sin`, `string::left$`, `runtime::sizeof`).
+`Using ModuleName` imports a module's names into the local scope for unqualified access.
+`Syntax Legacy` (the default) restores the classic flat namespace so all existing programs
+continue to work unchanged.
+
+### Breaking Changes: Removed Deprecated APIs, Parser Refactor (April 2026, v2.0)
+
+Version 2.0 removes all deprecated built-in functions announced in v1.62 and refactors the
+statement parser internals.
+
+**Removed deprecated scalar date/time functions** — `SysDay`, `SysMonth`, `SysYear`, `SysWDay`,
+`SysYDay`, `SysHour`, `SysMin`, `SysSec` are gone. Use `GetDateTime()` which returns a `DateTime`
+struct with all fields in a single call.
+
+**Removed deprecated scalar mouse functions** — `GetMouseX`, `GetMouseY`, `GetMouseBtn` are gone.
+Use `GetMouse()` which returns a `Mouse` struct with fields `x`, `y`, and `btn`.
+
+**Statement parser refactored** — the monolithic `stmt_parser_t` class has been renamed to
+`statement_parser_t` and its source split into three focused files: `nu_parser_io.cc` (I/O
+statements), `nu_parser_flow.cc` (control-flow statements), and `nu_parser_struct.cc`
+(struct/class statements). The public header is now `include/parser/nu_statement_parser.h`.
+
+**Bug fixes**:
+- `Print #n` with a space between `Print` and `#n` now works correctly.
+- `On expr GoTo lbl1, lbl2, ...` now dispatches to all labels in the list, not only the first.
+- `lbl: statement` inline syntax after an `On...GoTo` dispatch no longer raises a syntax error.
+- CLI: arguments following `-e filename` are now passed to the script as `argv` entries and
+  no longer corrupted into the filename string.
+
+### Debugger, Native Calls, and Runtime Optimisation (May 2026, v2.0)
+
+The 2.0 cycle also modernised the execution and tooling layers:
+
+- **Debugger stepping model** — the interpreter core now exposes reusable Continue, Step Into,
+  Step Over, Step Out, Pause/Break, and Run to Cursor commands. The same model is used by the
+  native IDE, the debug CLI, and the VS Code debug adapter.
+- **Graphics-aware VS Code debugging** — graphical programs can be debugged with drawing routed
+  to a separate GDI window while debugger protocol messages and textual diagnostics remain in
+  the VS Code session.
+- **Native library calls** — `Declare Function ... Lib ...` can call exported functions from
+  Windows DLLs, Linux shared objects, and macOS dylibs through libffi. Native calls are enabled
+  by default for trusted local hosts and can be disabled with `--disable-native-calls`.
+- **Line continuation** — `_` joins the following physical source line into the same logical
+  BASIC statement before parsing.
+- **Runtime value optimisation** — `variant_t` now stores scalar values inline, boxes
+  struct/object metadata, uses copy-on-write for struct payload copies, and preserves struct
+  field declaration order for native interop and predictable introspection.
+- **Hex literal compatibility** — the original BASIC `&hFF` / `&HFF` syntax remains supported,
+  and `0xFF` / `0XFF` is accepted as a convenience for C-style constants.
+
+---
+
 ## Struct-returning Functions, Screen Mode, Regression Tests (April 2026, v1.62)
 
 Version 1.62 introduced new built-in functions that return all their values in a single struct
@@ -116,8 +222,8 @@ return values. `GetDateTime()` returns a `DateTime` struct with fields `year`, `
 `x`, `y`, and `btn`. Both struct types are pre-registered at interpreter startup so that
 `Dim dt As DateTime` and `Dim m As Mouse` work without a user-written `Struct` block. The
 previous individual functions (`SysYear`, `SysMonth`, `SysDay`, `SysHour`, `SysMin`, `SysSec`,
-`SysWDay`, `SysYDay`, `GetMouseX`, `GetMouseY`, `GetMouseBtn`) are deprecated and will be
-removed in nuBASIC v2.0.
+`SysWDay`, `SysYDay`, `GetMouseX`, `GetMouseY`, `GetMouseBtn`) were deprecated in v1.62 and
+removed in v2.0.
 
 **`SCREEN` statement** — `Screen 0` switches to text/headless mode: all I/O goes through the
 real Windows console (stdout/stdin) and every GDI drawing call is a silent no-op. `Screen 1`
